@@ -1,0 +1,31 @@
+name: Sync stable Claude Desktop
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 */6 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: claude-stable-release
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run mirror checks
+        run: python -m unittest discover -s tests
+      - name: Discover and collect all five official packages
+        id: collect
+        run: python scripts/mirror.py --repo "$GITHUB_REPOSITORY" --skip-current --github-output "$GITHUB_OUTPUT"
+      - name: Verify and publish release
+        if: steps.collect.outputs.current == 'false'
+        env:
+          TAG: ${{ steps.collect.outputs.tag }}
+        run: python scripts/release_assets.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" --directory "out/$TAG/assets" --notes "out/$TAG/notes.md"
